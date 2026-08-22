@@ -1,0 +1,104 @@
+# Poora local stack — ek command mein (Part 13 ka chhota roop).
+#   docker compose up --build
+#
+# Services:
+#   voice-gateway  : FastAPI + WebSocket (CPU)
+#   backend        : maujooda enterprise REST services ka mock
+#   mcp-server     : read-only MCP server (tools ka standard interface)
+#   redis          : session state + LangGraph checkpoints
+#   prometheus     : metrics scrape
+
+services:
+  voice-gateway:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      ENV: dev
+      REDIS_URL: redis://redis:6379/0
+      BACKEND_BASE_URL: http://backend:9100
+      MCP_SERVER_URL: http://mcp-server:9200/mcp
+      MCP_ENABLED: "false"
+      API_KEYS: dev-key
+      LLM_PROVIDER: mock
+      STT_PROVIDER: mock
+      TTS_PROVIDER: mock
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+
+  backend:
+    build: .
+    command: >
+      uvicorn mock_backend.main:app --host 0.0.0.0 --port 9100
+    ports:
+      - "9100:9100"
+    environment:
+      MOCK_LATENCY_MS: "120"
+      MOCK_FAIL_RATE: "0"
+    # Image ka default HEALTHCHECK port 8000 dekhta hai — yahan service 9100 par
+    # hai, isliye override zaroori hai (warna container hamesha "unhealthy").
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9100/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  mcp-server:
+    build: .
+    command: >
+      uvicorn mcp_server.server:app --host 0.0.0.0 --port 9200
+    ports:
+      - "9200:9200"
+    environment:
+      MCP_ROLE: read          # least privilege — write tools alag server par
+      BACKEND_BASE_URL: http://backend:9100
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9200/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # alerts.yml bhi mount karna zaroori hai — prometheus.yml usko rule_files
+      # mein reference karta hai. Bina mount, Prometheus chalta rehta hai par
+      # 0 rule groups load hoti hain (yani saare alerts chup-chaap mare hue).
+      - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
+    depends_on:
+      - voice-gateway
+
+  # GPU model server — local mein optional (nvidia runtime chahiye).
+  # Prod mein yeh alag deployment aur alag node pool par jaata hai.
+  # llm-server:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.gpu
+  #   ports: ["8001:8000"]
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]

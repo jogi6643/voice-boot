@@ -1,0 +1,121 @@
+# CPU deployment — FastAPI + WebSocket. Stateless (state Redis mein).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: voice-gateway
+  namespace: voicebot
+  labels: {app: voice-gateway, tier: api}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0        # chalti calls na tootein
+  selector:
+    matchLabels: {app: voice-gateway}
+  template:
+    metadata:
+      labels: {app: voice-gateway, tier: api}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      # Call chal rahi ho to pod ko turant na maaro — graceful drain
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: gateway
+          image: ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/voice-gateway:1.0.0
+          ports:
+            - {containerPort: 8000, name: http}
+          envFrom:
+            - configMapRef: {name: voicebot-config}
+            - secretRef: {name: voicebot-secrets}
+          # Readiness: traffic tabhi jab KB + agent + tools taiyaar hon
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 3
+          # Liveness: initialDelay bada — warna crash loop banta hai
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # Endpoint hatne aur naye connection band hone ka waqt
+                command: ["sh", "-c", "sleep 15"]
+          resources:
+            requests: {cpu: "500m", memory: "1Gi"}
+            limits:   {cpu: "2",    memory: "4Gi"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: voice-gateway}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: voice-gateway
+  namespace: voicebot
+spec:
+  type: ClusterIP
+  selector: {app: voice-gateway}
+  ports:
+    - {name: http, port: 80, targetPort: 8000}
+  # State Redis mein hai, isliye sticky sessions ki zaroorat NAHI —
+  # ek hi WebSocket poori call chalti hai, aur pod gire to naye pod par
+  # usi thread_id se conversation resume ho jaati hai.
+  sessionAffinity: None
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: voice-gateway
+  namespace: voicebot
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: voice-gateway}
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    # CPU par NAHI — AI/voice requests I/O-bound aur lambi hoti hain.
+    # Concurrent calls hi asli signal hai (Part 11.2).
+    - type: Pods
+      pods:
+        metric: {name: vb_active_calls}
+        target: {type: AverageValue, averageValue: "25"}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30      # call rush par jaldi badho
+      policies: [{type: Percent, value: 100, periodSeconds: 30}]
+    scaleDown:
+      stabilizationWindowSeconds: 300     # chalti calls ke liye dheere ghato
+      policies: [{type: Pods, value: 1, periodSeconds: 60}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: voice-gateway
+  namespace: voicebot
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: {app: voice-gateway}

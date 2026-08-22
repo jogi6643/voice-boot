@@ -1,0 +1,9 @@
+# Ye tabhi chahiye jab aap mock provider ki jagah asli provider laga rahe hon.
+anthropic==0.42.0            # LLM_PROVIDER=anthropic
+openai==1.59.5               # LLM_PROVIDER=openai / vllm / EMBEDDING_PROVIDER=openai
+deepgram-sdk==3.8.0          # STT_PROVIDER=deepgram
+boto3==1.35.90               # TTS_PROVIDER=polly, S3 recordings
+twilio==9.4.1                # telephony signature validation
+mcp==1.2.0                   # MCP server/client (Part 10.2)
+opentelemetry-sdk==1.29.0    # tracing backend (Part 14.2)
+opentelemetry-instrumentation-fastapi==0.50b0

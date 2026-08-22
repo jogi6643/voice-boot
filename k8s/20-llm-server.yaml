@@ -1,0 +1,99 @@
+# GPU deployment — ALAG node pool, ALAG scaling. Yahi sabse zaroori
+# architectural nirnay hai (Part 11.1/11.3).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-server
+  namespace: voicebot
+  labels: {app: llm-server, tier: model}
+spec:
+  replicas: 2                    # minimum warm replica — GPU cold start minton ka hai
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: llm-server}
+  template:
+    metadata:
+      labels: {app: llm-server, tier: model}
+    spec:
+      nodeSelector:
+        node-type: gpu          # GPU node group
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: vllm
+          image: ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/llm-server:1.0.0
+          ports: [{containerPort: 8000}]
+          env:
+            - {name: MODEL_ID, value: "Qwen/Qwen2.5-7B-Instruct"}
+            - {name: MAX_MODEL_LEN, value: "8192"}
+            - {name: GPU_MEMORY_UTILIZATION, value: "0.90"}
+          # Model load mein 2-5 minute lag sakte hain — probes ko waqt dijiye,
+          # warna Kubernetes pod ko baar-baar maarta rahega (crash loop)
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 40        # 10 minute tak sabr
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 600
+            periodSeconds: 30
+          resources:
+            requests: {cpu: "4", memory: "24Gi", nvidia.com/gpu: 1}
+            limits:   {cpu: "8", memory: "32Gi", nvidia.com/gpu: 1}
+          volumeMounts:
+            - {name: model-cache, mountPath: /root/.cache/huggingface}
+      volumes:
+        # Model weights image mein nahi — PVC/S3 se. Warna image kai GB ki
+        # aur har deploy bahut dheema.
+        - name: model-cache
+          persistentVolumeClaim: {claimName: model-cache}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-server
+  namespace: voicebot
+spec:
+  selector: {app: llm-server}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: llm-server
+  namespace: voicebot
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: llm-server}
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    # Queue depth par scale — GPU utilization dhoka deta hai
+    - type: Pods
+      pods:
+        metric: {name: vllm_num_requests_waiting}
+        target: {type: AverageValue, averageValue: "8"}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies: [{type: Pods, value: 1, periodSeconds: 120}]
+    scaleDown:
+      # 10 minute cooldown — baar-baar model load karna mehnga hai
+      stabilizationWindowSeconds: 600
+      policies: [{type: Pods, value: 1, periodSeconds: 300}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: model-cache
+  namespace: voicebot
+spec:
+  accessModes: [ReadWriteMany]
+  resources: {requests: {storage: 100Gi}}
+  storageClassName: efs-sc

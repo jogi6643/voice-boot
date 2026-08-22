@@ -1,0 +1,77 @@
+# Alerts — Part 14.1 ki table se seedhe. Dhyan dijiye: sabse zaroori alert
+# infra ka nahi, business ka hai (escalation rate). AI systems crash nahi karte,
+# woh chupchaap kharab hote hain aur infra metrics hare dikhte rehte hain.
+groups:
+  - name: infra
+    rules:
+      - alert: HighApiLatency
+        expr: histogram_quantile(0.95, sum(rate(vb_http_latency_seconds_bucket[5m])) by (le)) > 2
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "API p95 > 2s"
+
+      - alert: HighErrorRate
+        expr: sum(rate(vb_http_requests_total{status=~"5.."}[5m])) / sum(rate(vb_http_requests_total[5m])) > 0.01
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Error rate > 1%"
+
+  - name: voice
+    rules:
+      # Sabse zaroori voice metric: user chup hone se pehli aawaz tak ka samay
+      - alert: SlowTimeToFirstAudio
+        expr: histogram_quantile(0.95, sum(rate(vb_time_to_first_audio_seconds_bucket[5m])) by (le)) > 1.5
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Time-to-first-audio p95 > 1.5s — log call chhodne lagenge"
+
+      - alert: SttRetrySpike
+        expr: rate(vb_stt_retry_total[10m]) > 0.2
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "STT confidence gir rahi hai — audio quality ya model dekho"
+
+  - name: ai-pipeline
+    rules:
+      # Part 14.3 ka asli incident: raat ke ingestion job ne embedding model
+      # version badal diya, index mismatch ho gaya. Infra metrics hare the.
+      - alert: RagNoContextSpike
+        expr: rate(vb_rag_no_context_total[10m]) / rate(vb_rag_queries_total[10m]) > 0.10
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "'No relevant context' > 10% — index ya embedding version toota hai"
+
+      - alert: ToolFailureRate
+        expr: sum(rate(vb_tool_calls_total{outcome!="ok"}[5m])) / sum(rate(vb_tool_calls_total[5m])) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Tool failure > 5%"
+
+      - alert: GuardrailBlockSpike
+        expr: rate(vb_guardrail_blocks_total[15m]) > 0.1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Guardrail zyada jawab rok raha hai — prompt/model regression"
+
+  - name: business
+    rules:
+      - alert: EscalationRateHigh
+        expr: sum(rate(vb_escalations_total[30m])) / sum(rate(vb_calls_total[30m])) > 0.30
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "Escalation rate > 30% — AI quality gir gayi hai (infra hara reh sakta hai)"
+
+      - alert: LowContainment
+        expr: sum(rate(vb_calls_contained_total[1h])) / sum(rate(vb_calls_total[1h])) < 0.55
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "Containment rate < 55%"

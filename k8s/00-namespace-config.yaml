@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voicebot
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: voicebot-config
+  namespace: voicebot
+data:
+  # Part 11.2 — model name, tuning ConfigMap mein; API keys Secret mein
+  ENV: "prod"
+  LOG_LEVEL: "INFO"
+  LLM_PROVIDER: "vllm"
+  STT_PROVIDER: "deepgram"
+  TTS_PROVIDER: "elevenlabs"
+  EMBEDDING_PROVIDER: "openai"
+  VLLM_BASE_URL: "http://llm-server:8000/v1"
+  LLM_MODEL_MAIN: "Qwen/Qwen2.5-7B-Instruct"
+  LLM_MODEL_FAST: "Qwen/Qwen2.5-1.5B-Instruct"
+  REDIS_URL: "redis://redis:6379/0"
+  BACKEND_BASE_URL: "http://order-service.enterprise.svc.cluster.local"
+  MCP_ENABLED: "true"
+  MCP_SERVER_URL: "http://mcp-server:9200/mcp"
+  # voice tuning
+  ENDPOINT_SILENCE_MS: "420"
+  BARGE_IN_MIN_SPEECH_MS: "200"
+  FILLER_AFTER_MS: "900"
+  MAX_REPLY_SENTENCES: "2"
+  RERANK_ENABLED_VOICE: "false"
+  RETRIEVAL_TOP_K: "3"
+---
+# NOTE: yeh sirf shape dikhane ke liye hai. Asli setup mein External Secrets /
+# Secrets Manager / IRSA istemaal kijiye — Secret ko git mein kabhi na daalein.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: voicebot-secrets
+  namespace: voicebot
+type: Opaque
+stringData:
+  API_KEYS: "replace-me"
+  DEEPGRAM_API_KEY: "replace-me"
+  ELEVENLABS_API_KEY: "replace-me"
+  OPENAI_API_KEY: "replace-me"
+  TWILIO_AUTH_TOKEN: "replace-me"

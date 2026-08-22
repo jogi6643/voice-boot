@@ -1,0 +1,29 @@
+# GPU model server — CPU API service se ALAG image aur ALAG deployment.
+# Yahi sabse zaroori architectural nirnay hai (Part 11.1): dono swatantra
+# roop se scale hote hain, kyunki GPU pods mehnge aur dheeme hain.
+FROM nvidia/cuda:12.4.1-runtime-ubuntu22.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 python3-pip curl && rm -rf /var/lib/apt/lists/*
+
+# vLLM — continuous batching + PagedAttention (Part 12)
+RUN pip3 install --no-cache-dir vllm==0.6.6
+
+ENV MODEL_ID=Qwen/Qwen2.5-7B-Instruct \
+    MAX_MODEL_LEN=8192 \
+    GPU_MEMORY_UTILIZATION=0.90 \
+    QUANTIZATION=""
+
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# Model weights image mein NAHI — S3/PVC/HF cache se aate hain, warna image
+# kai GB ki ho jaati hai aur deploy bahut dheema.
+CMD ["sh", "-c", "python3 -m vllm.entrypoints.openai.api_server \
+  --model $MODEL_ID \
+  --max-model-len $MAX_MODEL_LEN \
+  --gpu-memory-utilization $GPU_MEMORY_UTILIZATION \
+  --max-num-seqs 64 \
+  --enable-prefix-caching \
+  --host 0.0.0.0 --port 8000"]

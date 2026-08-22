@@ -1,0 +1,49 @@
+# Ingress — WebSocket support aur LAMBE timeouts zaroori hain (Part 11.2).
+# Voice calls lambi hoti hain; default 60s timeout call ke beech mein kaat dega.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: voicebot
+  namespace: voicebot
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"     # 1 ghanta
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/enable-websocket: "true"
+    # Barge-in latency ke liye buffering band
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  tls:
+    - hosts: [voice.example.com]
+      secretName: voicebot-tls
+  rules:
+    - host: voice.example.com
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: voice-gateway, port: {number: 80}}}}
+---
+# NetworkPolicy — gateway sirf jinse baat karni hai unse kare
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: voice-gateway
+  namespace: voicebot
+spec:
+  podSelector: {matchLabels: {app: voice-gateway}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {name: ingress-nginx}}
+        - podSelector: {matchLabels: {app: prometheus}}
+      ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: redis}}}]
+      ports: [{protocol: TCP, port: 6379}]
+    - to: [{podSelector: {matchLabels: {app: llm-server}}}]
+      ports: [{protocol: TCP, port: 8000}]
+    - to: [{podSelector: {matchLabels: {app: mcp-server}}}]
+      ports: [{protocol: TCP, port: 9200}]
+    # DNS + bahari providers (STT/TTS) ke liye HTTPS
+    - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 443}]
