@@ -158,6 +158,18 @@ def build_context(
     spent: dict[str, int] = {}
 
     system = truncate_to_tokens(system_prompt, s.budget_system_tokens)
+    if len(system) < len(system_prompt):
+        # Yeh chupchaap nahi hona chahiye: authored prompt beech se kat jaata hai
+        # aur tag (jaise </EXAMPLES>) adhoore reh jaate hain — model ka behaviour
+        # bina kisi error ke bigadta hai.
+        log.warning(
+            "system_prompt_truncated",
+            fields={
+                "budget": s.budget_system_tokens,
+                "actual": count_tokens(system_prompt),
+                "hint": "BUDGET_SYSTEM_TOKENS badhaiye ya prompt chhota kijiye",
+            },
+        )
     spent["system"] = count_tokens(system)
 
     facts = state.get("facts") or {}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.agent.guardrails import check_answer, check_sentence, detect_injection
 from app.agent.memory import build_context, extract_facts, summarize_turns
-from app.agent.prompts import VOICE_SYSTEM_PROMPT
+from app.agent.prompts import TEXT_SYSTEM_PROMPT, VOICE_SYSTEM_PROMPT
 from app.config import Settings
 from app.llm.budget import count_tokens
 
@@ -75,6 +75,28 @@ def test_context_stays_flat_over_long_conversation():
     # Shuruaati turns mein history bharti hai, phir plateau — yahi "flat" ka matlab.
     plateau = sizes[10:]
     assert max(plateau) - min(plateau) < 0.15 * min(plateau), f"plateau nahi mila: {plateau}"
+
+
+def test_authored_prompts_fit_their_budget():
+    """System prompt kaate jaane par tag adhoore reh jaate hain aur model ka
+    behaviour bina error ke bigadta hai. Yeh test woh chupchaap regression pakadta
+    hai — prompt badhayein to budget bhi badhana padega."""
+    s = Settings()
+    for name, prompt in (("voice", VOICE_SYSTEM_PROMPT), ("text", TEXT_SYSTEM_PROMPT)):
+        assert count_tokens(prompt) <= s.budget_system_tokens, (
+            f"{name} prompt {count_tokens(prompt)} tokens ka hai par budget "
+            f"{s.budget_system_tokens} — BUDGET_SYSTEM_TOKENS badhaiye"
+        )
+
+    messages, _ = build_context(
+        {"channel": "voice", "messages": [{"role": "user", "content": "hi"}]},
+        system_prompt=VOICE_SYSTEM_PROMPT,
+        settings=s,
+    )
+    system = messages[0].content
+    # saare structural tag saabut hone chahiye
+    for tag in ("<ROLE>", "</ROLE>", "<RULES>", "</RULES>", "<EXAMPLES>", "</EXAMPLES>"):
+        assert tag in system, f"{tag} truncation mein kat gaya"
 
 
 def test_budget_caps_each_section():

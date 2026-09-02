@@ -46,8 +46,11 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 24 * 3600
     transcript_ttl_days: int = 90
 
-    # Part 8.2 — token budget: har hisse ka kota fix
-    budget_system_tokens: int = 350
+    # Part 8.2 — token budget: har hisse ka kota fix.
+    # System prompt authored asset hai (user data nahi) — ise kaatna kabhi sahi
+    # nahi. VOICE_SYSTEM_PROMPT ~370 tokens ka hai, isliye headroom ke saath 480.
+    # Prompt badhaayein to yeh bhi badhaiye — test isse pakadta hai.
+    budget_system_tokens: int = 480
     budget_facts_tokens: int = 120
     budget_summary_tokens: int = 220
     budget_recent_turns: int = 6

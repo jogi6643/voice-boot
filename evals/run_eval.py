@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import statistics
 import sys
 import time
@@ -27,6 +28,7 @@ import httpx
 import yaml
 
 from app.agent.graph import VoiceAgent
+from app.logging_setup import setup_logging
 from app.config import get_settings
 from app.rag.embeddings import build_embedder
 from app.rag.ingest import load_kb
@@ -94,6 +96,13 @@ async def main() -> int:
     parser.add_argument("--run-id", default="", help="thread prefix — dobara chalane par same rakhein")
     parser.add_argument("--keep-threads", action="store_true", help="checkpoint state mat mitao")
     args = parser.parse_args()
+
+    # Logging configure karna zaroori hai. Bina iske Python ka lastResort handler
+    # log message ko raw text mein stderr par chhaap deta hai — jaise
+    # "injection_attempt" — aur eval report ke beech mein aa kar confuse karta hai.
+    # Default ERROR: eval ke dauran warnings expected hain (injection case unhe
+    # jaanbujhkar trigger karta hai). Debug ke liye: EVAL_LOG_LEVEL=INFO
+    setup_logging(os.getenv("EVAL_LOG_LEVEL", "ERROR"))
 
     cases = yaml.safe_load(Path(args.set).read_text())["cases"]
     agent = await build_agent(use_in_process_backend=not args.live_backend)

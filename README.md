@@ -19,6 +19,27 @@ Telephony -> WebSocket -> VAD -> Streaming STT -> LangGraph Agent
 
 ---
 
+## START HERE — aap kya karna chahte hain?
+
+| Aapka maksad | Kahan jaayein | Kitna samay |
+|---|---|---|
+| **Chalana / demo dekhna** | [RUN.md](RUN.md) → `make setup && make all-services && make demo` | 10 min |
+| **Zero se seekhna (tutor style)** | [TUTORIAL.md](TUTORIAL.md) → build order mein 10 sessions, har file ke saath "hit karo" command | 16 ghante |
+| **Code samajhna (jaldi)** | [CODE-MAP.md](CODE-MAP.md) → chaar pass ka kram, `make map` | 3 ghante |
+| **Design samajhna** | [ARCHITECTURE.md](ARCHITECTURE.md) → Part 15 ka naksha, latency budget | 1 ghanta |
+| **Interview mein bolna** | [INTERVIEW-DEMO.md](INTERVIEW-DEMO.md) → 11 kadam, live commands ke saath | 2 ghante practice |
+| **Topic-wise seekhna** | [LEARNING-PATH.md](LEARNING-PATH.md) → 10 stages, video + file + command | 3 hafte |
+| **Kya-kya kachcha hai jaanna** | Is file ka section 7 (limitations) aur 8 (jo bugs mile) | 15 min |
+
+Pehli baar hain aur samajh nahi aa raha kahan se shuru karein?
+**[TUTORIAL.md](TUTORIAL.md)** kholiye — woh pehli file se aakhri file tak, build
+order mein, har kadam par ek chalane wali command ke saath le jaata hai.
+
+Jaldi mein hain? `make demo` → [ARCHITECTURE.md](ARCHITECTURE.md) ka diagram →
+[CODE-MAP.md](CODE-MAP.md) section 2 (ek call ki journey).
+
+---
+
 ## 1. Do minute mein chalu
 
 ```bash

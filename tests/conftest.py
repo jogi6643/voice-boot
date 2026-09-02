@@ -33,6 +33,13 @@ os.environ["STT_PROVIDER"] = "mock"
 os.environ["TTS_PROVIDER"] = "mock"
 os.environ["EMBEDDING_PROVIDER"] = "local"
 os.environ["MCP_ENABLED"] = "false"
+# Retrieval knobs bhi pin — developer ki .env mein RETRIEVAL_TOP_K ya
+# RERANK_ENABLED_* badla ho to test ka nateeja badal jaata hai. Tests ko
+# default behaviour par assert karna chahiye, machine ke config par nahi.
+os.environ["RETRIEVAL_TOP_K"] = "3"
+os.environ["RERANK_ENABLED_VOICE"] = "false"
+os.environ["RERANK_ENABLED_TEXT"] = "true"
+os.environ["MIN_RELEVANCE_SCORE"] = "0.25"
 
 from app.agent.graph import VoiceAgent
 from app.config import Settings

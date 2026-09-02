@@ -117,6 +117,24 @@ class HybridRetriever:
         lexical_hits = self.store.lexical_search(query, candidates, filters)
         fused = reciprocal_rank_fusion(vector_hits, lexical_hits)
 
+        # Threshold RECALL stage par lagta hai, rerank ke BAAD nahi.
+        # Kyun: sawaal hai "KB mein kuch relevant hai ya nahi" — yeh candidate
+        # set ka sawaal hai. Rerank sirf "inmein se best kaun" tay karta hai aur
+        # apne hisaab se dobara sort karta hai, isliye uske baad vector_score
+        # ranking signal raha hi nahi. Baad mein check karne par reranker ke
+        # promote kiye chunks threshold se neeche gir sakte hain aur poora
+        # result set phenk diya jaata hai — bot "jaankari nahi hai" bol kar
+        # escalate kar deta hai jabki evidence maujood tha.
+        best_vector = max((h.vector_score for h in fused), default=0.0)
+        if best_vector < self.s.min_relevance_score:
+            rag_no_context.inc()
+            log.info(
+                "no_relevant_context",
+                fields={"query": query[:120], "best_vector": round(best_vector, 3)},
+            )
+            rag_retrieved.observe(0)
+            return RetrievalResult(hits=[], query=query, strategy="hybrid")
+
         use_rerank = (
             self.s.rerank_enabled_voice if channel == "voice" else self.s.rerank_enabled_text
         )
@@ -126,16 +144,6 @@ class HybridRetriever:
         else:
             hits = fused[:top_k]
             strategy = "hybrid"
-
-        # Threshold — kamzor match ko context banane se behtar hai "pata nahi" kehna
-        best_vector = max((h.vector_score for h in hits), default=0.0)
-        if best_vector < self.s.min_relevance_score:
-            rag_no_context.inc()
-            log.info(
-                "no_relevant_context",
-                fields={"query": query[:120], "best_vector": round(best_vector, 3)},
-            )
-            hits = []
 
         rag_retrieved.observe(len(hits))
         return RetrievalResult(hits=hits, query=query, strategy=strategy)

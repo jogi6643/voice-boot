@@ -80,6 +80,26 @@ def test_rrf_fuses_by_rank_not_raw_score():
     assert set(ids) == {"a", "b", "c"}
 
 
+def test_rerank_does_not_wipe_out_valid_results(store, settings):
+    """Threshold recall stage par lagna chahiye, rerank ke baad nahi.
+
+    Yeh asli bug tha: reranker keyword-overlap wale chunks upar kar deta tha
+    jinka vector score kam hota tha, aur baad mein lagne wala threshold poora
+    result set phenk deta tha — bot "jaankari nahi hai" bol kar escalate kar
+    deta tha jabki evidence maujood tha.
+    """
+    from app.config import Settings
+    from app.rag.retriever import HybridRetriever
+
+    query = "delivery late hui to kya milega policy mein"
+    off = HybridRetriever(store, Settings(rerank_enabled_voice=False)).retrieve(query, channel="voice")
+    on = HybridRetriever(store, Settings(rerank_enabled_voice=True)).retrieve(query, channel="voice")
+
+    assert off.has_context, "baseline mein context milna chahiye"
+    assert on.has_context, "rerank on karne se context gayab nahi hona chahiye"
+    assert on.strategy == "hybrid+rerank"
+
+
 def test_voice_channel_skips_reranker(retriever):
     voice = retriever.retrieve("refund policy", channel="voice")
     text = retriever.retrieve("refund policy", channel="text")
