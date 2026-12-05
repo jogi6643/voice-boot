@@ -1,3 +1,16 @@
+<!-- Professional project overview -->
+# Voice AI Platform — Streaming Voice Agent Architecture
+
+> **Portfolio project | AI Engineering · Voice AI · Agentic Workflows**
+
+A runnable reference implementation for a conversational voice-agent system. It brings together streaming speech interfaces, a LangGraph-based agent, retrieval, memory, MCP tools, interruption handling, evaluation, and operational observability. Mock providers are used where external STT, TTS, LLM, or embedding credentials are not configured; this keeps the core orchestration and demo flow accessible locally.
+
+**Core areas:** Python · LangGraph · RAG · MCP · Streaming STT/TTS interfaces · Barge-in · Guardrails · Evaluation · Docker/Kubernetes concepts
+
+**Start here:** [Run guide](RUN.md) · [Architecture](ARCHITECTURE.md) · [Tutorial](TUTORIAL.md) · [Interview demo](INTERVIEW-DEMO.md)
+
+---
+
 # Voice AI Voicebot — `AIML-Engineer-Interview-Hinglish.docx` ka chalta-hua roop
 
 Yeh us handbook ka code roop hai. **PART 9 (Voice AI)** aur **PART 15 (Poora
